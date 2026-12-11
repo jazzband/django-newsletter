@@ -5,25 +5,118 @@ Upgrading
 Unreleased: Subscription generators need ``find_subscription``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-We added a new method to ``SubscriptionGenerator`` called ``find_subscription`` to search if an email address is
-in the dynamically generated subscriptions. We added this method to avoid generating the whole subscription list
-to check if an email address is subscribed. Implementations of ``SubscriptionGenerator`` must implement this method,
-or it will fail when instantiating the Newsletter.
+``SubscriptionGenerator`` subclasses must implement ``find_subscription(newsletter, email)``,
+returning the matching ``(name, email)`` entry or ``None``. Otherwise the newsletter fails to load the generator.
 
-Unreleased: subscription forms and confirmation requests
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Unreleased: Logged-in confirmations require POST
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-We have changed logged-in subscribe and unsubscribe confirmation URLs to require POST to change subscription state.
-GET requests display the confirmation page without changing the subscription.
-Integrations calling these must submit POST requests with Django's usual CSRF protection.
-The bundled confirmation templates already use POST.
+The logged-in subscribe and unsubscribe confirmation URLs only change the subscription on POST.
+Integrations that called them with GET must send a POST with a CSRF token.
 
-We have changed the newsletter list forms to identify newsletters directly, so displaying the list
-no longer requires creating subscription rows. Since a subscription row may not exist when a form is displayed,
-overridden ``newsletter/newsletter_list.html`` templates must use the hidden ``{{ form.newsletter }}`` field
-instead of ``{{ form.id }}`` for each form.
-Keep ``{{ form.subscribed }}`` in each form and include ``{{ formset.management_form }}`` once for the whole formset.
-Forms still provide ``form.instance.newsletter`` for rendering the newsletter's title and links.
+Unreleased: Newsletter list forms
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Overridden ``newsletter/newsletter_list.html`` templates must render ``{{ form.newsletter }}``
+instead of ``{{ form.id }}`` in each form.
+
+1.3.0: ``validate_email_nouser`` renamed
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+We have renamed ``newsletter.validators.validate_email_nouser`` to ``validate_email_no_user``.
+Custom forms that import the validator must use the new name.
+The validator now accepts every address when ``NEWSLETTER_VALIDATE_NO_USER`` is ``False``.
+
+1.3.0: Original images and thumbnail quality
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Articles have a new *use original image* option that sends the uploaded image instead of a thumbnail.
+To support it, the default ``message.html`` uses ``{% include article.thumbnail_template %}``
+instead of ``{% include thumbnail_template %}``. Overridden ``message.html`` templates keep working,
+but ignore the option until they make the same change.
+
+Thumbnails are now generated with the quality set by ``NEWSLETTER_THUMBNAIL_QUALITY``, which defaults to 95.
+Overridden templates in ``newsletter/message/thumbnail/`` must pass ``quality=thumbnail_quality``
+to the ``thumbnail`` tag to use it, as the default templates do.
+
+1.2: HTTPS links
+^^^^^^^^^^^^^^^^
+
+Links in emails now use ``https``. Set ``NEWSLETTER_USE_HTTPS = False`` if your site doesn't serve HTTPS.
+In overridden email templates, replace ``http://{{ site.domain }}`` with ``{{ site_url }}``,
+and put ``{{ site_url }}`` before the image URL in thumbnail templates.
+
+1.2: New message options
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+Overridden ``message.html`` and ``message.txt`` templates must check ``newsletter.enable_unsubscribe``
+before showing the unsubscribe link, and ``article.image_below_text`` to place the image.
+See the default templates.
+
+1.2: Multiple sites
+^^^^^^^^^^^^^^^^^^^
+
+The ``Newsletter.on_site`` manager was removed. Filter on the ``site`` field instead.
+Existing submissions have an empty new ``site`` field, so choose a site when you next save one in the admin.
+
+1.1: Python 3.9 and optional import libraries
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+django-newsletter now requires Python 3.9 or later.
+
+The libraries for importing subscribers are no longer installed with django-newsletter.
+Install the ones for the formats you import:
+
+* CSV: ``unicodecsv``
+* vCard: ``python-card-me``
+* LDIF: ``python-ldap``, which replaces ``ldif3``
+
+1.1: Thumbnail size per article
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Articles have a new *image thumbnail width* field. The default thumbnail templates pass
+``article.image_thumbnail_size`` to the ``thumbnail`` tag instead of a fixed ``"200x200"``.
+Overridden templates in ``newsletter/message/thumbnail/`` must make the same change to use the field.
+
+1.0: Django 4.2 and Python 3.8
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+django-newsletter now requires Django 4.2 or later and Python 3.8 or later.
+
+Migration ``0009`` changes the primary keys of all django-newsletter tables to 64-bit ``BigAutoField``.
+
+1.0: Choose a thumbnail application
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+sorl-thumbnail is no longer a dependency. Install `sorl-thumbnail <https://pypi.org/project/sorl-thumbnail/>`_
+or `easy-thumbnails <https://pypi.org/project/easy-thumbnails/>`_ yourself, add it to ``INSTALLED_APPS``
+and select it in your settings::
+
+    NEWSLETTER_THUMBNAIL = 'sorl-thumbnail'  # or 'easy-thumbnails'
+
+Since 1.3.0 you can also use ``'no-thumbnail'`` to send images without a thumbnailing application.
+See :doc:`settings`.
+
+The default ``message.html`` no longer loads sorl-thumbnail's ``thumbnail`` tag. Instead it includes
+``thumbnail_template``, which points to the template for the selected application in ``newsletter/message/thumbnail/``.
+Overridden ``message.html`` templates that use sorl-thumbnail's tag only work while sorl-thumbnail is installed.
+Replace the tag with ``{% include article.thumbnail_template %}``.
+
+1.0: Attachments
+^^^^^^^^^^^^^^^^
+
+Messages can now have attachments, which are attached to every email sent.
+In the online archive, the default ``message.html`` also lists links to the attachments
+when ``attachment_links`` is set. Overridden ``message.html`` templates need the same block
+to show those links. See the default template.
+
+0.8b1 to 0.9.1: Django and Python versions
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+These versions only changed the supported versions:
+
+* 0.8b1 requires Django 1.11 or later.
+* 0.9.1 requires Django 2.2 or later, and no longer supports Python 2.7 and 3.4.
 
 0.7: Management command instead of django-extensions cron job
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
