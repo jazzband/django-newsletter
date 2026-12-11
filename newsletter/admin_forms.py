@@ -1,6 +1,7 @@
 import logging
 
 from django import forms
+from django.db.models import Q
 
 from django.contrib.admin import widgets, options
 
@@ -139,6 +140,9 @@ class SubscriptionAdminForm(forms.ModelForm):
                 'Either a user must be selected or an email address must '
                 'be specified.')
             )
+
+        self.validate_no_duplicate(cleaned_data)
+
         return cleaned_data
 
     def save(self, commit=True):
@@ -149,6 +153,43 @@ class SubscriptionAdminForm(forms.ModelForm):
             subscription.save()
             self.save_m2m()
         return subscription
+
+    def validate_no_duplicate(self, cleaned_data):
+        """
+        Make sure the newsletter has no other subscription for this user or
+        e-mail address, ignoring case.
+        """
+        newsletter = cleaned_data.get('newsletter')
+        user = cleaned_data.get('user')
+        address = user.email if user else cleaned_data.get('email_field')
+
+        if not newsletter or self.errors:
+            return
+
+        # Don't hold an existing row responsible for duplicates it has
+        # already, unless the change creates a new one.
+        if self.instance.pk and not {
+                'newsletter', 'user', 'email_field'}.intersection(
+                    self.changed_data):
+            return
+
+        condition = Q()
+        if user:
+            condition |= Q(user=user)
+        if address:
+            condition |= (
+                Q(email_field__iexact=address) | Q(user__email__iexact=address)
+            )
+
+        duplicates = Subscription.objects.filter(
+            condition, newsletter=newsletter
+        ).exclude(pk=self.instance.pk)
+
+        if duplicates.exists():
+            raise forms.ValidationError(_(
+                'This newsletter already has a subscription for this user '
+                'or e-mail address.')
+            )
 
 
 class SubmissionAdminForm(forms.ModelForm):

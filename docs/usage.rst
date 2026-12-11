@@ -25,13 +25,8 @@ Addresses are imported as subscribed, without the need to confirm the subscripti
 If an address already has an unconfirmed subscription, the importer activates that
 existing subscription.
 
-The importer compares email addresses case-insensitively within the selected newsletter.
-If a subscription belongs to a Django user account, the importer checks the email
-address on that account. Existing unsubscribed ``Subscription`` objects are respected:
-Anyone who previously opted out of the newsletter stays unsubscribed.
-
-A duplicate in the file, an active subscription or a previous opt-out causes a validation error. Select
-**Ignore non-fatal errors** to skip these entries and import the remaining addresses.
+Anyone who previously opted out of the newsletter stays unsubscribed. See
+:ref:`duplicate-subscriptions` for how the importer handles matching addresses.
 
 Embed A Sign-up Form Within Any Page
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -65,3 +60,19 @@ This must be a full class name with package. It should inherit ``newsletter.mode
 A class that does not implement both is rejected when the newsletter is saved or used.
 
 The generated subscriptions will be joined to existing ``Subscription`` objects (both subscribed and unsubscribed) to generate the list of recipients. Existing unsubscribed ``Subscription`` objects take precedence over dynamically generated ones and will prevent sending to that e-mail address.
+
+.. _duplicate-subscriptions:
+
+Duplicate subscriptions
+^^^^^^^^^^^^^^^^^^^^^^^
+The admin subscription form and importer compare email addresses
+case-insensitively within the selected newsletter. If a subscription belongs
+to a Django user account, they use the email address on that account.
+
+When you add or edit a subscription in the admin, the form rejects duplicates
+for the same Django user account or email address. You can still edit the name
+or status of an existing duplicate.
+
+During an import, a duplicate in the file, an active subscription or a
+previous opt-out causes a validation error. Select **Ignore non-fatal errors**
+to skip these entries and import the remaining addresses.

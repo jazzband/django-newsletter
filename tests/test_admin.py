@@ -192,6 +192,118 @@ class AdminTestCase(AdminTestMixin, TestCase):
         })
         self.assertFalse(Subscription.objects.get(name_field='Sara').subscribed)
 
+    def admin_add_subscription(self, **data):
+        data.setdefault('newsletter', self.newsletter.pk)
+        data.setdefault('subscribed', 'True')
+        return self.client.post(
+            reverse('admin:newsletter_subscription_add'), data
+        )
+
+    def test_admin_add_subscription(self):
+        response = self.admin_add_subscription(email_field='a@example.org')
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.newsletter.subscription_set.count(), 1)
+
+    def test_admin_add_subscription_duplicate_email(self):
+        """ An address can't be added twice, whatever the letter case. """
+
+        make_subscription(self.newsletter, 'a@example.org').save()
+
+        response = self.admin_add_subscription(email_field='A@Example.org')
+
+        self.assertContains(response, "already has a subscription")
+        self.assertEqual(self.newsletter.subscription_set.count(), 1)
+
+    def test_admin_add_subscription_other_newsletter(self):
+        other = Newsletter.objects.create(
+            sender='Test Sender', title='Other', slug='other',
+            email='other@test.com',
+        )
+        make_subscription(other, 'a@example.org').save()
+
+        response = self.admin_add_subscription(email_field='a@example.org')
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.newsletter.subscription_set.count(), 1)
+
+    def test_admin_add_subscription_duplicate_user(self):
+        user = get_user_model().objects.create_user(
+            'johnny', 'Johnny@example.org', 'password'
+        )
+        Subscription.objects.create(user=user, newsletter=self.newsletter)
+
+        response = self.admin_add_subscription(user=user.pk)
+
+        self.assertContains(response, "already has a subscription")
+        self.assertEqual(self.newsletter.subscription_set.count(), 1)
+
+    def test_admin_add_subscription_email_of_subscribed_user(self):
+        user = get_user_model().objects.create_user(
+            'johnny', 'Johnny@example.org', 'password'
+        )
+        Subscription.objects.create(user=user, newsletter=self.newsletter)
+
+        response = self.admin_add_subscription(email_field='johnny@example.org')
+
+        self.assertContains(response, "already has a subscription")
+        self.assertEqual(self.newsletter.subscription_set.count(), 1)
+
+    def test_admin_add_subscription_user_with_subscribed_email(self):
+        user = get_user_model().objects.create_user(
+            'johnny', 'Johnny@example.org', 'password'
+        )
+        make_subscription(self.newsletter, 'johnny@example.org').save()
+
+        response = self.admin_add_subscription(user=user.pk)
+
+        self.assertContains(response, "already has a subscription")
+        self.assertEqual(self.newsletter.subscription_set.count(), 1)
+
+    def test_admin_change_subscription_with_existing_duplicate(self):
+        """ A row that already has a duplicate can still be changed. """
+
+        first = Subscription.objects.create(
+            newsletter=self.newsletter, email_field='a@example.org'
+        )
+        Subscription.objects.create(
+            newsletter=self.newsletter, email_field='A@example.org'
+        )
+
+        response = self.client.post(
+            reverse('admin:newsletter_subscription_change', args=[first.pk]),
+            {
+                'newsletter': self.newsletter.pk,
+                'email_field': 'a@example.org',
+                'subscribed': 'True',
+            }
+        )
+
+        self.assertEqual(response.status_code, 302)
+        first.refresh_from_db()
+        self.assertTrue(first.subscribed)
+
+    def test_admin_change_subscription_to_duplicate(self):
+        Subscription.objects.create(
+            newsletter=self.newsletter, email_field='a@example.org'
+        )
+        other = Subscription.objects.create(
+            newsletter=self.newsletter, email_field='b@example.org'
+        )
+
+        response = self.client.post(
+            reverse('admin:newsletter_subscription_change', args=[other.pk]),
+            {
+                'newsletter': self.newsletter.pk,
+                'email_field': 'A@example.org',
+                'subscribed': 'True',
+            }
+        )
+
+        self.assertContains(response, "already has a subscription")
+        other.refresh_from_db()
+        self.assertEqual(other.email_field, 'b@example.org')
+
     def test_admin_import_get_form(self):
         """ Test Import form. """
 
