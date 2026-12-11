@@ -7,6 +7,9 @@ Unreleased
 - Improve performance of lookup in dynamically generated subscriptions. Subscription generators must implement ``find_subscription(newsletter, email)`` (breaking for existing generators)
 - Require POST for logged-in confirmations. Custom newsletter list templates need updating (see upgrading notes).
 - Remove dependency on sorl-thumbnail in the initial migration (#426)
+- Prevent duplicates by making subscription matching case insensitive.
+- Skip importing addresses that were unsubscribed.
+- Activate imported addresses that were unconfirmed instead of creating a new Subscription.
 
 1.3.0 (2026-10-28)
 ------------------

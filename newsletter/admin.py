@@ -4,7 +4,7 @@ from django.urls import path
 
 logger = logging.getLogger(__name__)
 
-from django.db import models
+from django.db import models, transaction
 
 from django.conf import settings
 
@@ -17,7 +17,7 @@ from django.core.exceptions import PermissionDenied
 
 from django.http import HttpResponse, HttpResponseRedirect, Http404
 
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, render
 
 from django.utils.html import format_html
 from django.utils.translation import gettext as _, ngettext
@@ -45,6 +45,7 @@ from .models import (
 from django.utils.timezone import now
 from django.urls import reverse
 
+from .addressimport.parsers import matching_subscriptions
 from .admin_forms import (
     SubmissionAdminForm, SubscriptionAdminForm, ImportForm, ConfirmForm,
     ArticleFormSet
@@ -449,7 +450,7 @@ class SubscriptionAdmin(NewsletterAdminLinkMixin, ExtendibleModelAdminMixin,
 
     """ Views """
     def subscribers_import(self, request):
-        if not request.user.has_perm('newsletter.add_subscription'):
+        if not self.has_add_permission(request):
             raise PermissionDenied()
         if request.POST:
             form = ImportForm(request.POST, request.FILES)
@@ -472,6 +473,8 @@ class SubscriptionAdmin(NewsletterAdminLinkMixin, ExtendibleModelAdminMixin,
         )
 
     def subscribers_import_confirm(self, request):
+        if not self.has_add_permission(request):
+            raise PermissionDenied()
         # If no addresses are in the session, start all over.
 
         if 'addresses' not in request.session:
@@ -479,32 +482,44 @@ class SubscriptionAdmin(NewsletterAdminLinkMixin, ExtendibleModelAdminMixin,
             return HttpResponseRedirect(import_url)
 
         addresses = request.session['addresses']
-        newsletter = Newsletter.objects.get(
-            pk=request.session['newsletter_pk']
-        )
-
         logger.debug('Confirming addresses: %s', addresses)
 
         if request.POST:
             form = ConfirmForm(request.POST)
             if form.is_valid():
-                try:
+                added = 0
+                with transaction.atomic():
+                    # Serialize imports even when an address has no row yet.
+                    newsletter = get_object_or_404(
+                        Newsletter.objects.select_for_update(),
+                        pk=request.session['newsletter_pk'],
+                    )
                     for email, name in addresses.items():
-                        address_inst = make_subscription(
-                            newsletter, email, name
-                        )
-                        address_inst.save()
-                finally:
-                    del request.session['addresses']
-                    del request.session['newsletter_pk']
+                        matches = matching_subscriptions(
+                            newsletter, email
+                        ).select_for_update()
+                        if matches:
+                            existing = matches[0]
+                            if existing.subscribed or existing.unsubscribed:
+                                continue
+                            if not self.has_change_permission(request, existing):
+                                raise PermissionDenied()
+                            if not existing.user_id and not existing.name_field:
+                                existing.name_field = name
+                            existing.update('subscribe')
+                        else:
+                            make_subscription(newsletter, email, name).save()
+                        added += 1
+                del request.session['addresses']
+                del request.session['newsletter_pk']
 
                 messages.success(
                     request,
                     ngettext(
                         "%d subscription has been successfully added.",
                         "%d subscriptions have been successfully added.",
-                        len(addresses)
-                    ) % len(addresses)
+                        added
+                    ) % added
                 )
 
                 changelist_url = reverse(

@@ -269,6 +269,203 @@ class AdminTestCase(AdminTestMixin, TestCase):
         self.assertEqual(len(messages.output), 1)
         self.assertEqual(self.newsletter.subscription_set.count(), 2)
 
+    def test_admin_import_subscribers_existing_other_case(self):
+        """ An existing subscription matches regardless of letter case. """
+
+        make_subscription(self.newsletter, 'John@Example.org').save()
+
+        with self.assertLogs('newsletter.addressimport.parsers', 'WARNING'):
+            response = self.admin_import_subscribers(
+                'addresses.csv', ignore_errors='true'
+            )
+
+        self.assertContains(
+            response,
+            "1 subscription has been successfully added."
+        )
+        self.assertEqual(self.newsletter.subscription_set.count(), 2)
+
+    def test_admin_import_subscribers_existing_user(self):
+        """ A subscribed user matches the address of the user. """
+
+        user = get_user_model().objects.create_user(
+            'johnny', 'John@example.org', 'password'
+        )
+        Subscription.objects.create(
+            user=user, newsletter=self.newsletter, subscribed=True
+        )
+
+        with self.assertLogs('newsletter.addressimport.parsers', 'WARNING'):
+            response = self.admin_import_subscribers(
+                'addresses.csv', ignore_errors='true'
+            )
+
+        self.assertContains(
+            response,
+            "1 subscription has been successfully added."
+        )
+        self.assertEqual(self.newsletter.subscription_set.count(), 2)
+        self.assertFalse(
+            self.newsletter.subscription_set.filter(
+                email_field__iexact='john@example.org'
+            ).exists()
+        )
+
+    def test_admin_import_subscribers_unsubscribed(self):
+        """ Importing does not subscribe someone who unsubscribed. """
+
+        subscription = make_subscription(self.newsletter, 'john@example.org')
+        subscription.save()
+        subscription.update('unsubscribe')
+
+        with self.assertLogs('newsletter.addressimport.parsers', 'WARNING'):
+            response = self.admin_import_subscribers(
+                'addresses.csv', ignore_errors='true'
+            )
+
+        self.assertContains(
+            response,
+            "1 subscription has been successfully added."
+        )
+        self.assertEqual(self.newsletter.subscription_set.count(), 2)
+        subscription.refresh_from_db()
+        self.assertTrue(subscription.unsubscribed)
+        self.assertFalse(subscription.subscribed)
+
+        # Without ignoring errors, the upload is refused with a message.
+        with self.assertLogs(
+                'newsletter.addressimport.parsers', 'WARNING') as messages:
+            response = self.admin_import_file('addresses.csv')
+
+        self.assertContains(
+            response,
+            "Some entries match existing unsubscribed rows and were not imported."
+        )
+        self.assertNotContains(response, "already subscribed to")
+        self.assertIn('matches an unsubscribed row', messages.output[0])
+
+    def test_admin_import_subscribers_pending(self):
+        """ Importing subscribes a pending subscription, without a copy. """
+
+        pending = Subscription.objects.create(
+            newsletter=self.newsletter, email_field='Jill@Example.org'
+        )
+        named = Subscription.objects.create(
+            newsletter=self.newsletter, email_field='john@example.org',
+            name_field='Existing name'
+        )
+
+        response = self.admin_import_subscribers('addresses.csv')
+
+        self.assertContains(
+            response,
+            "2 subscriptions have been successfully added."
+        )
+        self.assertEqual(self.newsletter.subscription_set.count(), 2)
+        pending.refresh_from_db()
+        self.assertTrue(pending.subscribed)
+        self.assertTrue(pending.subscribe_date)
+        self.assertEqual(pending.name_field, 'Jill Martin')
+        self.assertEqual(pending.email_field, 'Jill@Example.org')
+        named.refresh_from_db()
+        self.assertEqual(named.name_field, 'Existing name')
+
+    def test_admin_import_subscribers_pending_and_subscribed(self):
+        """ A subscribed row decides, even if an older pending one exists. """
+
+        pending = Subscription.objects.create(
+            newsletter=self.newsletter, email_field='John@example.org'
+        )
+        make_subscription(self.newsletter, 'john@example.org').save()
+
+        response = self.admin_import_file('addresses.csv')
+        self.assertContains(
+            response, "Some entries are already subscribed to."
+        )
+
+        with self.assertLogs('newsletter.addressimport.parsers', 'WARNING'):
+            response = self.admin_import_subscribers(
+                'addresses.csv', ignore_errors='true'
+            )
+
+        self.assertContains(
+            response,
+            "1 subscription has been successfully added."
+        )
+        self.assertEqual(self.newsletter.subscription_set.count(), 3)
+        pending.refresh_from_db()
+        self.assertFalse(pending.subscribed)
+
+    def test_admin_import_subscribers_pending_and_unsubscribed(self):
+        """ An unsubscribed row decides over an older pending one. """
+
+        pending = Subscription.objects.create(
+            newsletter=self.newsletter, email_field='John@example.org'
+        )
+        Subscription.objects.create(
+            newsletter=self.newsletter, email_field='john@example.org',
+            unsubscribed=True
+        )
+
+        response = self.admin_import_file('addresses.csv')
+        self.assertContains(
+            response,
+            "Some entries match existing unsubscribed rows and were not "
+            "imported."
+        )
+
+        with self.assertLogs('newsletter.addressimport.parsers', 'WARNING'):
+            self.admin_import_subscribers(
+                'addresses.csv', ignore_errors='true'
+            )
+
+        pending.refresh_from_db()
+        self.assertFalse(pending.subscribed)
+
+    def test_admin_import_subscribers_changed_since_upload(self):
+        """ Confirmation rechecks both new subscriptions and opt-outs. """
+
+        pending = Subscription.objects.create(
+            newsletter=self.newsletter, email_field='JILL@example.org'
+        )
+        response = self.admin_import_file('addresses.csv')
+        self.assertContains(response, "<h1>Confirm import</h1>")
+
+        make_subscription(self.newsletter, 'john@example.org').save()
+        pending.update('unsubscribe')
+
+        response = self.client.post(
+            reverse('admin:newsletter_subscription_import_confirm'),
+            {'confirm': True}, follow=True
+        )
+
+        self.assertContains(
+            response,
+            "0 subscriptions have been successfully added."
+        )
+        self.assertEqual(self.newsletter.subscription_set.count(), 2)
+        pending.refresh_from_db()
+        self.assertTrue(pending.unsubscribed)
+
+    def test_admin_import_subscribers_duplicates_other_case(self):
+        """ Addresses in a file that differ only in case are duplicates. """
+
+        response = self.admin_import_file('addresses_case_duplicates.csv')
+        self.assertContains(
+            response, "The address file contains duplicate entries"
+        )
+
+        with self.assertLogs('newsletter.addressimport.parsers', 'WARNING'):
+            response = self.admin_import_subscribers(
+                'addresses_case_duplicates.csv', ignore_errors='true'
+            )
+
+        self.assertContains(
+            response,
+            "2 subscriptions have been successfully added."
+        )
+        self.assertEqual(self.newsletter.subscription_set.count(), 2)
+
     def test_admin_import_subscribers_permission(self):
         """
         To be able to import subscriptions, user must have the
@@ -285,6 +482,44 @@ class AdminTestCase(AdminTestMixin, TestCase):
         )
         response = self.client.get(import_url)
         self.assertEqual(response.status_code, 200)
+
+    def test_admin_import_pending_requires_change_permission(self):
+        user = get_user_model().objects.create_user(
+            'jill', 'Jill@example.org', first_name='Jill'
+        )
+        pending = Subscription.objects.create(newsletter=self.newsletter, user=user)
+        self.admin_user.is_superuser = False
+        self.admin_user.save()
+        self.admin_user.user_permissions.add(
+            Permission.objects.get(codename='add_subscription')
+        )
+        self.assertContains(self.admin_import_file('addresses.csv'), 'Confirm import')
+        url = reverse('admin:newsletter_subscription_import_confirm')
+        response = self.client.post(url, {'confirm': True})
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.newsletter.subscription_set.count(), 1)
+        pending.refresh_from_db()
+        self.assertFalse(pending.subscribed)
+
+        self.admin_user.user_permissions.add(
+            Permission.objects.get(codename='change_subscription')
+        )
+        response = self.client.post(url, {'confirm': True})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.newsletter.subscription_set.count(), 2)
+        pending.refresh_from_db()
+        self.assertTrue(pending.subscribed)
+        self.assertEqual(pending.name, 'Jill')
+        self.assertIsNone(pending.name_field)
+
+    def test_admin_import_rechecks_add_permission(self):
+        self.assertContains(self.admin_import_file('addresses.csv'), 'Confirm import')
+        self.admin_user.is_superuser = False
+        self.admin_user.save()
+        url = reverse('admin:newsletter_subscription_import_confirm')
+        response = self.client.post(url, {'confirm': True})
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(self.newsletter.subscription_set.exists())
 
     def test_admin_import_subscribers_no_addresses(self):
         """

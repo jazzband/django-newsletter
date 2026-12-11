@@ -16,6 +16,23 @@ Usage
 #) For a proper understanding, please take a look at the :ref:`reference`.
 
 
+Import subscribers
+^^^^^^^^^^^^^^^^^^
+In the admin, open the subscription list, choose **Import**, select a newsletter
+and upload a CSV, vCard or LDIF file. Review the addresses and confirm the import.
+
+Addresses are imported as subscribed, without the need to confirm the subscription.
+If an address already has an unconfirmed subscription, the importer activates that
+existing subscription.
+
+The importer compares email addresses case-insensitively within the selected newsletter.
+If a subscription belongs to a Django user account, the importer checks the email
+address on that account. Existing unsubscribed ``Subscription`` objects are respected:
+Anyone who previously opted out of the newsletter stays unsubscribed.
+
+A duplicate in the file, an active subscription or a previous opt-out causes a validation error. Select
+**Ignore non-fatal errors** to skip these entries and import the remaining addresses.
+
 Embed A Sign-up Form Within Any Page
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 If you want to include a sign-up form on any page of your site, similar to the code that MailChimp or other email services may provide, you simply paste the following code snippet where you want the form to appear::

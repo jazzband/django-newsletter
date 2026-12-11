@@ -4,11 +4,25 @@ logger = logging.getLogger(__name__)
 import io
 
 from django import forms
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
+from django.db.models import Exists, OuterRef, Q
 from django.utils.translation import gettext as _
 
 from newsletter.models import Subscription
+
+
+def matching_subscriptions(newsletter, email):
+    # Use a subquery so confirmation can lock subscriptions without locking
+    # the nullable side of an outer join to the user table.
+    user = get_user_model()._base_manager.filter(
+        pk=OuterRef('user_id'), email__iexact=email
+    )
+    return Subscription.objects.filter(
+        Q(email_field__iexact=email) | Exists(user),
+        newsletter=newsletter,
+    ).order_by('-unsubscribed', '-subscribed', 'pk')
 
 
 class AddressList:
@@ -18,6 +32,7 @@ class AddressList:
         self.newsletter = newsletter
         self.ignore_errors = ignore_errors
         self.addresses = {}
+        self._seen = set()
 
     def add(self, email, name=None, location='unknown location'):
         """ Add name to list. """
@@ -44,7 +59,7 @@ class AddressList:
             # Skip this entry
             return
 
-        if email in self.addresses:
+        if email.lower() in self._seen:
             logger.warning(
                 "Entry '%s' contains a duplicate entry at %s."
                 % (email, location)
@@ -58,7 +73,22 @@ class AddressList:
             # Skip this entry
             return
 
-        if subscription_exists(self.newsletter, email, name):
+        subscription = matching_subscriptions(self.newsletter, email).first()
+
+        if subscription and subscription.unsubscribed:
+            logger.warning(
+                "Entry '%s' matches an unsubscribed row at %s.", email, location
+            )
+
+            if not self.ignore_errors:
+                raise forms.ValidationError(
+                    _("Some entries match existing unsubscribed rows and "
+                      "were not imported."))
+
+            # Skip this entry
+            return
+
+        if subscription and subscription.subscribed:
             logger.warning(
                 "Entry '%s' is already subscribed to at %s."
                 % (email, location)
@@ -71,19 +101,8 @@ class AddressList:
             # Skip this entry
             return
 
+        self._seen.add(email.lower())
         self.addresses[email] = name
-
-
-def subscription_exists(newsletter, email, name=None):
-    """
-    Return wheter or not a subscription exists.
-    """
-    qs = Subscription.objects.filter(
-        newsletter__id=newsletter.id,
-        subscribed=True,
-        email_field__exact=email)
-
-    return qs.exists()
 
 
 def check_email(email, ignore_errors=False):
