@@ -6,6 +6,7 @@ Unreleased
 - Prevent unnecessary premature creation of Subscription objects when viewing newsletters
 - Improve performance of lookup in dynamically generated subscriptions. Subscription generators must implement ``find_subscription(newsletter, email)`` (breaking for existing generators)
 - Require POST for logged-in confirmations. Custom newsletter list templates need updating (see upgrading notes).
+- Remove dependency on sorl-thumbnail in the initial migration (#426)
 
 1.3.0 (2026-10-28)
 ------------------

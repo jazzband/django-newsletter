@@ -1,5 +1,4 @@
 from django.db import models, migrations
-import sorl.thumbnail.fields
 import newsletter.utils
 import django.utils.timezone
 from django.conf import settings
@@ -21,7 +20,7 @@ class Migration(migrations.Migration):
                 ('title', models.CharField(max_length=200, verbose_name='title')),
                 ('text', models.TextField(verbose_name='text')),
                 ('url', models.URLField(null=True, verbose_name='link', blank=True)),
-                ('image', sorl.thumbnail.fields.ImageField(upload_to='newsletter/images/%Y/%m/%d', null=True, verbose_name='image', blank=True)),
+                ('image', models.ImageField(upload_to='newsletter/images/%Y/%m/%d', null=True, verbose_name='image', blank=True)),
             ],
             options={
                 'ordering': ('sortorder',),
