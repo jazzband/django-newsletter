@@ -680,6 +680,40 @@ class AllEmailsTestsMixin:
         self.assertSentEmailIsProper('message')
 
 
+class PlainTextEscapingTestCase(MailingTestCase):
+    """ Subjects and plain text bodies must not contain HTML entities. """
+
+    def get_newsletter_kwargs(self):
+        kwargs = super().get_newsletter_kwargs()
+        kwargs.update(title='News & Views')
+
+        return kwargs
+
+    def setUp(self):
+        super().setUp()
+
+        self.m.title = 'Tips & "Tricks"'
+        self.m.save()
+
+    def test_message_email(self):
+        self.send_email('message')
+
+        self.assertEqual(len(mail.outbox), NUM_SUBSCRIBED)
+        for email in mail.outbox:
+            self.assertEqual(email.subject, 'News & Views - Tips & "Tricks"')
+            self.assertIn('News & Views: Tips & "Tricks"', email.body)
+
+    def test_activation_emails(self):
+        for action in ACTIONS:
+            mail.outbox = []
+            self.send_email(action)
+
+            for email in mail.outbox:
+                self.assertTrue(email.subject.startswith('News & Views - '))
+                self.assertIn('News & Views', email.body)
+                self.assertNotIn('&amp;', email.body)
+
+
 class HtmlEmailsTestCase(MailingTestCase, AllEmailsTestsMixin):
     """
     TestCase for testing whether e-mails sent for newsletter

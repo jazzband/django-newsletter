@@ -1,4 +1,4 @@
-{% load i18n %}++++++++++++++++++++
+{% load i18n %}{% autoescape off %}++++++++++++++++++++
 
 {{ newsletter.title }}: {{ message.title }}
 
@@ -13,4 +13,4 @@
 ++++++++++++++++++++
 
 {% trans "Unsubscribe:" %} {{ site_url }}{% url 'newsletter_unsubscribe_request' newsletter.slug %}
-{% endif %}
+{% endif %}{% endautoescape %}

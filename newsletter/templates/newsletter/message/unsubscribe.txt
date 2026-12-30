@@ -1,4 +1,4 @@
-{% load i18n %}{% blocktrans with name=subscription.name|default:_("Sir/Madam") title=newsletter.title domain=site.domain url=subscription.unsubscribe_activate_url %}Dear {{ name }},
+{% load i18n %}{% autoescape off %}{% blocktrans with name=subscription.name|default:_("Sir/Madam") title=newsletter.title domain=site.domain url=subscription.unsubscribe_activate_url %}Dear {{ name }},
 
 you, or someone in your name requested unsubscription from {{ title }}.
 
@@ -6,4 +6,4 @@ If you would like to confirm your unsubscription, please follow this activation 
 {{ site_url }}{{ url }}
 
 Kind regards,{% endblocktrans %}
-{{ newsletter.sender }}
+{{ newsletter.sender }}{% endautoescape %}
