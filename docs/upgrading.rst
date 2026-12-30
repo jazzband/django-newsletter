@@ -20,6 +20,13 @@ Unreleased: Newsletter list forms
 Overridden ``newsletter/newsletter_list.html`` templates must render ``{{ form.newsletter }}``
 instead of ``{{ form.id }}`` in each form.
 
+Unreleased: Plain text emails are no longer HTML-escaped
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The default ``.txt`` templates now turn off HTML escaping, so characters such as ``&`` in titles and names
+are no longer sent as ``&amp;``. If you have overridden ``.txt`` templates, you must make the same change:
+wrap their content in ``{% autoescape off %}`` and ``{% endautoescape %}``. Don't do this in ``.html`` templates.
+
 1.3.0: ``validate_email_nouser`` renamed
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

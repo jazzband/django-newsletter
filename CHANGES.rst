@@ -11,7 +11,7 @@ Unreleased
 - Prevent duplicates by making subscription matching case insensitive.
 - Prevent duplicates on import by activating an unconfirmed address instead of creating a new subscription
 - Remove dependency on sorl-thumbnail in the initial migration (#426)
-- Don't HTML-escape email subjects and plain text bodies, so ``&`` or quotes in newsletter and message titles are no longer sent as ``&amp;`` / ``&quot;`` (#315)
+- Remove HTML-escaping in plain text templates (#315). Overridden ``.txt`` templates need updating (see upgrading notes).
 
 1.3.0 (2026-10-28)
 ------------------
