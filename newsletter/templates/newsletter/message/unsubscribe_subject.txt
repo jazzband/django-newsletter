@@ -1,1 +1,1 @@
-{% load i18n %}{{ newsletter.title }} - {% trans "Confirm unsubscription" %}
+{% load i18n %}{% autoescape off %}{{ newsletter.title }} - {% trans "Confirm unsubscription" %}{% endautoescape %}

@@ -51,6 +51,10 @@ When a newsletter is configured to send HTML-messages, the HTML and txt are
 both used to create a multipart message. When the use of HTML is not configured
 only the text templates are used.
 
+Subjects and plain text emails are not HTML, so the default `*.txt` templates
+wrap their content in ``{% autoescape off %}``. Do the same in your own
+`*.txt` templates, otherwise characters such as ``&`` are sent as ``&amp;``.
+
 The following templates can be defined:
 
 `message.(html|txt)`

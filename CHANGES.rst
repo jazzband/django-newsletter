@@ -11,6 +11,7 @@ Unreleased
 - Prevent duplicates by making subscription matching case insensitive.
 - Prevent duplicates on import by activating an unconfirmed address instead of creating a new subscription
 - Remove dependency on sorl-thumbnail in the initial migration (#426)
+- Remove HTML-escaping in plain text templates (#315). Overridden ``.txt`` templates need updating (see upgrading notes).
 
 1.3.0 (2026-10-28)
 ------------------

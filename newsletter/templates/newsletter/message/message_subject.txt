@@ -1,1 +1,1 @@
-{{ newsletter.title }} - {{ message.title }}
+{% autoescape off %}{{ newsletter.title }} - {{ message.title }}{% endautoescape %}
