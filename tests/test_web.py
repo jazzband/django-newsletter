@@ -1783,6 +1783,29 @@ class ArchiveTestcase(NewsletterListTestCase):
         # Test viewing the submission
         self.test_archive_detail()
 
+    @override_settings(
+        TIME_ZONE='Europe/Paris',
+        USE_TZ=True
+    )
+    def test_archive_url_uses_local_date(self):
+        """
+        Regression test for #274: the archive url of a submission published
+        just after midnight local time used the (previous) UTC date, so the
+        detail view could not find it.
+        """
+        # 00:30 in Paris is 23:30 UTC on the day before.
+        self.submission.publish_date = timezone.make_aware(
+            datetime(2012, 3, 3, 0, 30), timezone.get_default_timezone()
+        )
+        self.submission.save()
+        self.submission.refresh_from_db()
+
+        detail_url = self.submission.get_absolute_url()
+        self.assertIn('/2012/3/3/', detail_url)
+
+        response = self.client.get(detail_url)
+        self.assertEqual(response.status_code, 200)
+
 
 class ActionTemplateViewMixin:
     """ Mixin for testing requests to urls for all three actions. """
