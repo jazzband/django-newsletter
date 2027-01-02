@@ -12,6 +12,7 @@ Unreleased
 - Prevent duplicates on import by activating an unconfirmed address instead of creating a new subscription
 - Remove dependency on sorl-thumbnail in the initial migration (#426)
 - Remove HTML-escaping in plain text templates (#315). Overridden ``.txt`` templates need updating (see upgrading notes).
+- Fix archive urls of submissions published around midnight when ``TIME_ZONE`` is not UTC (#274)
 
 1.3.0 (2026-10-28)
 ------------------

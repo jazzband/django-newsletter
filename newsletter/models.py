@@ -16,7 +16,7 @@ from django.template.loader import select_template
 from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import gettext
-from django.utils.timezone import now
+from django.utils.timezone import now, get_default_timezone, is_aware, localtime
 from django.urls import reverse
 
 from .fields import DynamicImageField
@@ -879,12 +879,18 @@ class Submission(models.Model):
         assert self.newsletter.slug
         assert self.message.slug
 
+        # The archive view reads the date in the url in the default time
+        # zone, so build the url from the local date, not the UTC one.
+        publish_date = self.publish_date
+        if settings.USE_TZ and is_aware(publish_date):
+            publish_date = localtime(publish_date, get_default_timezone())
+
         return reverse(
             'newsletter_archive_detail', kwargs={
                 'newsletter_slug': self.newsletter.slug,
-                'year': self.publish_date.year,
-                'month': self.publish_date.month,
-                'day': self.publish_date.day,
+                'year': publish_date.year,
+                'month': publish_date.month,
+                'day': publish_date.day,
                 'slug': self.message.slug
             }
         )
